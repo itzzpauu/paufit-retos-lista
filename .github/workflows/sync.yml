@@ -1,0 +1,24 @@
+name: Lista inscritas reto Brilla
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+concurrency: { group: lista, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node sync.mjs
+        env:
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+      - run: |
+          git config user.name "lista-bot"
+          git config user.email "lista-bot@users.noreply.github.com"
+          git add l estado.json
+          git diff --cached --quiet || (git commit -m "Actualiza lista" && git push)
