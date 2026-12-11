@@ -6,7 +6,7 @@ import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 
 const SHOP = 'm1b3ru-8d.myshopify.com', V = '2026-10';
 const TAG = 'Brilla en 24 días - Lead gratuito';
-const id = process.env.SHOPIFY_CLIENT_ID, secret = process.env.SHOPIFY_CLIENT_SECRET;
+const id = process.env.SHOPIFY_CLIENT_ID || '5f203fdba19d3331ceec899eeeba59ad', secret = process.env.SHOPIFY_CLIENT_SECRET;
 if (!id || !secret) { console.error('Faltan las credenciales'); process.exit(1); }
 
 const tok = await fetch(`https://${SHOP}/admin/oauth/access_token`, {
