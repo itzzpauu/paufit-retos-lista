@@ -1,24 +1,46 @@
 name: Lista inscritas reto Brilla
+# 11-dic-2026: bucle en la nube. Cada 6 min lee de Shopify las inscritas del reto y publica sus huellas.
+# Cada run dura ~5 h 40 y al acabar lanza el siguiente (relevo). El cron solo lo rearranca si se cortó.
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
-concurrency: { group: lista, cancel-in-progress: false }
-permissions: { contents: write }
+    inputs:
+      relevo:
+        description: 'Lanzado por el run anterior'
+        required: false
+        default: 'no'
+permissions: { contents: write, actions: write }
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
+      - name: ¿Ya hay otro bucle corriendo?
+        id: chk
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if [ "${{ github.event.inputs.relevo }}" = "si" ]; then echo "otro=0" >> $GITHUB_OUTPUT; exit 0; fi
+          n=$(gh run list -R ${{ github.repository }} -w sync.yml -s in_progress --json databaseId -q "[.[]|select(.databaseId != ${{ github.run_id }})]|length")
+          echo "otro=$n" >> $GITHUB_OUTPUT
       - uses: actions/setup-node@v4
+        if: steps.chk.outputs.otro == '0'
         with: { node-version: 22 }
-      - run: node sync.mjs
+      - name: Bucle cada 6 min
+        if: steps.chk.outputs.otro == '0'
         env:
-          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
-          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
-      - run: |
+          SHOPIFY_CLIENT_ID: '${{ secrets.SHOPIFY_CLIENT_ID }}'
+          SHOPIFY_CLIENT_SECRET: '${{ secrets.SHOPIFY_CLIENT_SECRET }}'
+          GH_TOKEN: '${{ github.token }}'
+        run: |
           git config user.name "lista-bot"
           git config user.email "lista-bot@users.noreply.github.com"
-          git add l estado.json
-          git diff --cached --quiet || (git commit -m "Actualiza lista" && git push)
+          fin=$((SECONDS+20400))
+          while [ $SECONDS -lt $fin ]; do
+            node sync.mjs || echo "fallo esta vuelta, sigo"
+            git add l estado.json
+            git diff --cached --quiet || (git commit -qm "Actualiza lista" && git pull -q --rebase && git push -q) || echo "push falló, sigo"
+            sleep 360
+          done
+          gh workflow run sync.yml -R ${{ github.repository }} -f relevo=si
